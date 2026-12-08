@@ -1,0 +1,1003 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>國立東華大學應用數學系｜直屬家譜查詢系統 (85–115級)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Noto Sans TC', sans-serif; background-color: #f8fafc; color: #1e293b; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .node-card { transition: all 0.18s ease; }
+    .node-card:hover { transform: translateY(-2px); box-shadow: 0 6px 14px -3px rgba(15, 23, 42, 0.12); }
+    .node-highlighted {
+      background-color: #f0fdfa !important;
+      box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.35) !important;
+      transform: scale(1.03);
+      z-index: 20;
+    }
+    .node-selected {
+      background-color: #ccfbf1 !important;
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.45) !important;
+      z-index: 30;
+    }
+    .node-dimmed { opacity: 0.28; }
+    .edge-line { transition: stroke 0.2s, stroke-width 0.2s, opacity 0.2s; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 頂部導覽列 -->
+  <header class="bg-gradient-to-r from-teal-900 via-teal-800 to-emerald-900 text-white shadow-md sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2 text-teal-200 text-xs font-medium tracking-wider">
+          <span>國立東華大學應用數學系（含原花蓮教育大學數學系）</span>
+          <span class="bg-teal-700/80 px-2 py-0.5 rounded text-teal-100">85–115 級</span>
+        </div>
+        <h1 class="text-xl sm:text-2xl font-bold tracking-tight mt-0.5 flex items-center gap-2">
+          <span>🌳 應數系直屬家譜查詢系統</span>
+          <span id="syncStatusBadge" class="text-xs bg-teal-700 text-teal-100 font-medium px-2.5 py-0.5 rounded-full">雲端連線中...</span>
+        </h1>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="init()" class="bg-white/15 hover:bg-white/25 text-white border border-white/25 px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1.5">
+          <span>🔄 重新同步試算表</span>
+        </button>
+        <button onclick="openAdminModal()" class="bg-white/15 hover:bg-white/25 text-white border border-white/25 px-3.5 py-2 rounded-lg text-sm font-medium transition flex items-center gap-1.5">
+          <span>📋 幹部新增格式產生器</span>
+        </button>
+        <button onclick="exportCSV()" class="bg-emerald-500 hover:bg-emerald-400 text-slate-950 px-3.5 py-2 rounded-lg text-sm font-semibold transition flex items-center gap-1.5 shadow-sm">
+          <span>📥 匯出當前總表</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 家族切換分頁 -->
+    <div class="bg-teal-950/60 border-t border-teal-700/50">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-2" id="familyTabs">
+        <!-- JS 動態生成 -->
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區 -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1 flex flex-col gap-4">
+
+    <!-- 家族沿革說明橫幅 -->
+    <div id="familyBanner" class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2">
+          <span id="bannerTitle" class="font-bold text-lg text-teal-900">載入中...</span>
+          <span id="bannerCount" class="text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 px-2.5 py-0.5 rounded-full">0 人</span>
+        </div>
+        <p id="bannerDesc" class="text-sm text-slate-600 mt-1">正在讀取 Google Sheets 雲端資料...</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-4 text-xs text-slate-600 shrink-0 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
+        <div class="flex items-center gap-1.5">
+          <span class="inline-block w-6 h-0.5 bg-teal-600"></span>
+          <span>實線：已核對直屬</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="inline-block w-6 h-0.5 border-t-2 border-dashed border-slate-400"></span>
+          <span>虛線：待確認直屬</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="inline-block w-3 h-3 rounded-full bg-gradient-to-r from-teal-500 via-blue-500 to-amber-500"></span>
+          <span>不同顏色代表不同直屬支線</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 搜尋與篩選控制列 -->
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-center">
+      <div class="lg:col-span-4 relative">
+        <span class="absolute left-3 top-2.5 text-slate-400">🔍</span>
+        <input type="text" id="searchInput" oninput="applyFilters()" placeholder="輸入姓名搜尋（例：林俊良、王馨儀）..."
+          class="w-full pl-9 pr-8 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-teal-500" />
+        <button onclick="clearSearch()" id="clearSearchBtn" class="hidden absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600 text-xs">✕</button>
+      </div>
+
+      <div class="lg:col-span-2">
+        <select id="eraFilter" onchange="applyFilters()" class="w-full py-2 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+          <option value="all">全部時期 (85–115級)</option>
+          <option value="pre">併校前/早期 (85–102級)</option>
+          <option value="post">東華時期 (103–115級)</option>
+        </select>
+      </div>
+
+      <div class="lg:col-span-2">
+        <select id="gradeFilter" onchange="applyFilters()" class="w-full py-2 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+          <option value="all">全部入學系級</option>
+        </select>
+      </div>
+
+      <div class="lg:col-span-2">
+        <select id="origFilter" onchange="applyFilters()" class="w-full py-2 px-3 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-teal-500">
+          <option value="all">全部舊家號 (原1–13)</option>
+        </select>
+      </div>
+
+      <!-- 檢視模式切換 -->
+      <div class="lg:col-span-2 flex rounded-lg border border-slate-300 overflow-hidden bg-slate-100 p-0.5">
+        <button id="btnViewTree" onclick="setViewMode('tree')" class="flex-1 py-1.5 text-xs font-semibold rounded-md transition bg-teal-700 text-white shadow-sm">🌲 連線樹</button>
+        <button id="btnViewCards" onclick="setViewMode('cards')" class="flex-1 py-1.5 text-xs font-semibold rounded-md transition text-slate-600 hover:text-slate-900">📅 卡片</button>
+        <button id="btnViewTable" onclick="setViewMode('table')" class="flex-1 py-1.5 text-xs font-semibold rounded-md transition text-slate-600 hover:text-slate-900">📊 總表</button>
+      </div>
+    </div>
+
+    <!-- 血脈高亮提示列 -->
+    <div id="lineageBar" class="hidden bg-teal-50 border border-teal-300 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+      <div class="flex items-center gap-2 text-teal-900">
+        <span class="font-bold">✨ 正在追蹤直屬血脈：</span>
+        <span id="lineageTargetName" class="bg-teal-700 text-white px-2.5 py-0.5 rounded font-semibold"></span>
+        <span id="lineageStats" class="text-xs text-teal-700"></span>
+      </div>
+      <div class="flex items-center gap-2">
+        <button onclick="openMemberModal(selectedMemberId)" class="text-xs bg-white border border-teal-300 text-teal-800 hover:bg-teal-100 px-3 py-1 rounded-md font-medium">查看完整詳情</button>
+        <button onclick="clearHighlight()" class="text-xs text-slate-500 hover:text-slate-800 px-2 py-1">取消高亮 ✕</button>
+      </div>
+    </div>
+
+    <!-- 檢視容器 -->
+    <div id="viewContainer" class="flex-1"></div>
+
+  </main>
+
+  <!-- 成員詳情彈窗（唯讀檢視＋複製 ID 方便幹部去 Google Sheets 修改） -->
+  <div id="memberModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="bg-teal-900 text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <span id="modalBadge" class="text-xs bg-teal-700 text-teal-100 px-2 py-0.5 rounded font-medium"></span>
+          <h2 id="modalName" class="text-xl font-bold mt-1"></h2>
+        </div>
+        <button onclick="closeMemberModal()" class="text-teal-200 hover:text-white text-xl leading-none">✕</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-5 text-sm">
+        <div class="grid grid-cols-3 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <div>
+            <div class="text-xs text-slate-500">入學系級</div>
+            <div id="modalGrade" class="font-bold text-slate-800 text-base mt-0.5"></div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-500">現行所屬家族</div>
+            <div id="modalCurrentFam" class="font-bold text-teal-800 text-base mt-0.5"></div>
+          </div>
+          <div>
+            <div class="text-xs text-slate-500">試算表 ID</div>
+            <div class="flex items-center gap-1 mt-0.5">
+              <code id="modalMemberId" class="font-mono text-xs bg-slate-200 px-1.5 py-0.5 rounded text-slate-800"></code>
+              <button onclick="copyText(document.getElementById('modalMemberId').textContent)" class="text-xs text-teal-700 hover:underline">複製</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="modalSpecialNote" class="hidden bg-amber-50 border border-amber-200 text-amber-900 px-3.5 py-2.5 rounded-lg text-xs"></div>
+
+        <!-- 直屬學長姐 -->
+        <div>
+          <h3 class="font-bold text-slate-800 mb-2 flex items-center justify-between">
+            <span>⬆️ 直屬學長姐（上一代）</span>
+            <span id="parentCount" class="text-xs font-normal text-slate-500"></span>
+          </h3>
+          <div id="modalParents" class="space-y-2"></div>
+        </div>
+
+        <!-- 直屬學弟妹 -->
+        <div>
+          <h3 class="font-bold text-slate-800 mb-2 flex items-center justify-between">
+            <span>⬇️ 直屬學弟妹（下一代）</span>
+            <span id="childCount" class="text-xs font-normal text-slate-500"></span>
+          </h3>
+          <div id="modalChildren" class="space-y-2"></div>
+        </div>
+
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600">
+          🔒 <strong>資料維護說明：</strong>本系統資料由系學會透過 Google Sheets 統一控管。若發現直屬連線有誤，請複製上方「試算表 ID」並回報幹部於雲端試算表修正。
+        </div>
+      </div>
+
+      <div class="bg-slate-50 px-6 py-3 border-t border-slate-200 flex justify-between items-center">
+        <button onclick="highlightFromModal()" class="text-xs bg-teal-100 text-teal-800 hover:bg-teal-200 font-semibold px-3 py-1.5 rounded-lg">🌲 在樹狀圖中追蹤整條血脈</button>
+        <button onclick="closeMemberModal()" class="text-xs bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold px-4 py-1.5 rounded-lg">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 幹部新增資料列格式產生器 -->
+  <div id="adminModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold">📋 幹部新增成員格式產生器</h2>
+          <p class="text-xs text-slate-300 mt-0.5">填寫新生資料後，一鍵產生標準 CSV 列，直接貼到 Google Sheets 最下方即可同步更新！</p>
+        </div>
+        <button onclick="closeAdminModal()" class="text-slate-300 hover:text-white text-xl">✕</button>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-4 text-sm">
+        <div class="grid grid-cols-2 gap-3 bg-slate-50 p-4 rounded-xl border border-slate-200">
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">新生姓名 *</label>
+            <input type="text" id="genName" oninput="generateSheetRow()" placeholder="例：王小明" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">入學系級 *</label>
+            <input type="text" id="genGrade" oninput="generateSheetRow()" placeholder="例：116" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">現行家族 (1–8) *</label>
+            <select id="genFamily" onchange="generateSheetRow()" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm bg-white">
+              <option value="1">現第 1 家</option>
+              <option value="2">現第 2 家</option>
+              <option value="3">現第 3 家</option>
+              <option value="4">現第 4 家</option>
+              <option value="5">現第 5 家</option>
+              <option value="6">現第 6 家</option>
+              <option value="7">現第 7 家</option>
+              <option value="8">現第 8 家</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-slate-600 mb-1">舊家號/備註 (選填)</label>
+            <input type="text" id="genOrig" oninput="generateSheetRow()" placeholder="114級後可留白" class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
+          </div>
+          <div class="col-span-2">
+            <label class="block text-xs text-slate-600 mb-1">直屬學長姐（從清單搜尋，可選）</label>
+            <input type="text" id="genParent" list="allMembersDatalist" oninput="generateSheetRow()" placeholder="輸入學長姐姓名或 ID..." class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm" />
+          </div>
+        </div>
+
+        <div class="bg-slate-900 text-slate-100 p-4 rounded-xl space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-teal-400">產生的 Google Sheets 資料列（貼到試算表 A 欄後選「分割成不同欄」）：</span>
+            <button onclick="copyText(document.getElementById('genOutput').value)" class="text-xs bg-teal-600 hover:bg-teal-500 text-white px-2.5 py-1 rounded">複製此列</button>
+          </div>
+          <input type="text" id="genOutput" readonly class="w-full bg-slate-950 text-emerald-300 font-mono text-xs p-2.5 rounded-lg border border-slate-700" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <datalist id="allMembersDatalist"></datalist>
+
+  <script>
+    // =========================================================================
+    // 1. Google Sheets 發布 CSV 網址設定（請將下方網址換成你的 Google Sheets CSV 網址）
+    // =========================================================================
+    const SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQxNr22YJfxGWRHAZmxLv8MzfLJN3D99gaj06IWlm8IxV7Rj5q2TPhJiVy199UDTgLTbKsVQluS7REO/pub?gid=373641753&single=true&output=csv";
+
+    // 高對比直屬支線色票（同一個家族內的不同血脈支線自動分配不同顏色）
+    const BRANCH_PALETTE = [
+      "#0d9488", "#2563eb", "#d97706", "#7c3aed", "#db2777",
+      "#059669", "#dc2626", "#4f46e5", "#0284c7", "#c026d3",
+      "#65a30d", "#ea580c", "#0891b2", "#9333ea", "#e11d48"
+    ];
+
+    const FAMILY_INFO = {
+      0: { name: "全部家族", short: "全部家族", desc: "收錄國立東華大學應用數學系與原花蓮教育大學數學系 85–115 級全體成員，可跨家族搜尋姓名與追蹤直屬血脈。" },
+      1: { name: "現第 1 家", short: "現第1家", desc: "114 學年度，原第 1、4 家合併為現第 1 家。（含 89 級家別待核：莊秉樺）" },
+      2: { name: "現第 2 家", short: "現第2家", desc: "112 學年度原第 12 家併入第 2 家；114 學年度當時第 2、7 家合併為現第 2 家。（含系級待核林采瑩，及家別待核張晏瑋、呂奕辰）" },
+      3: { name: "現第 3 家", short: "現第3家", desc: "114 學年度，原第 3、9 家合併為現第 3 家。（註：113 級郭凡郡於 113 學年度列第 10 家，114 學年度起列現第 3 家）" },
+      4: { name: "現第 4 家", short: "現第4家", desc: "112 學年度原第 13 家併入第 5 家；114 學年度當時第 5 家改為現第 4 家。（含 89–102 級原第 13 家完整譜系）" },
+      5: { name: "現第 5 家", short: "現第5家", desc: "114 學年度，原第 6 家改為現第 5 家。（含 89–96 級早期學長姐紀錄）" },
+      6: { name: "現第 6 家", short: "現第6家", desc: "114 學年度，原第 8 家改為現第 6 家。" },
+      7: { name: "現第 7 家", short: "現第7家", desc: "114 學年度，原第 10 家改為現第 7 家。（含 85–102 級原第 10 家完整譜系）" },
+      8: { name: "現第 8 家", short: "現第8家", desc: "114 學年度，原第 11 家改為現第 8 家。" }
+    };
+
+    let members = [];
+    let edges = [];
+    let currentFamily = 1;
+    let viewMode = "tree";
+    let selectedMemberId = null;
+    let highlightedSet = new Set();
+    let highlightedEdgeKeys = new Set();
+
+    // =========================================================================
+    // 2. CSV 解析與支線自動分色引擎
+    // =========================================================================
+    function parseCSV(text) {
+      const lines = text.trim().split(/\r?\n/);
+      if (lines.length < 2) return { parsedMembers: [], parsedEdges: [] };
+
+      const headers = lines[0].replace(/^\uFEFF/, '').split(',').map(h => h.trim());
+      const parsedMembers = [];
+      const parsedEdges = [];
+
+      for (let i = 1; i < lines.length; i++) {
+        if (!lines[i].trim()) continue;
+        const values = [];
+        let current = '', inQuotes = false;
+        for (let char of lines[i]) {
+          if (char === '"') { inQuotes = !inQuotes; }
+          else if (char === ',' && !inQuotes) { values.push(current.trim()); current = ''; }
+          else { current += char; }
+        }
+        values.push(current.trim());
+
+        const row = {};
+        headers.forEach((h, idx) => row[h] = values[idx] || '');
+        if (!row.id || !row.name) continue;
+
+        const m = {
+          id: row.id,
+          grade: row.grade,
+          name: row.name,
+          f: parseInt(row.f, 10) || 1,
+          orig: row.orig || '',
+          color: null
+        };
+        parsedMembers.push(m);
+
+        // 解析已核對直屬 (實線)
+        if (row.confirmed_parents) {
+          row.confirmed_parents.split(';').map(s => s.trim()).filter(Boolean).forEach(pId => {
+            parsedEdges.push([pId, m.id, "confirmed"]);
+          });
+        }
+        // 解析待確認直屬 (虛線)
+        if (row.pending_parents) {
+          row.pending_parents.split(';').map(s => s.trim()).filter(Boolean).forEach(pId => {
+            parsedEdges.push([pId, m.id, "pending"]);
+          });
+        }
+      }
+
+      // 為同一家族內的各條直屬血脈支線分配不同顏色
+      const memberMap = new Map(parsedMembers.map(m => [m.id, m]));
+      const parentLookup = new Map();
+      parsedEdges.forEach(([pId, cId]) => {
+        if (!parentLookup.has(cId)) parentLookup.set(cId, []);
+        parentLookup.get(cId).push(pId);
+      });
+
+      const famColorCounters = {};
+      function resolveColor(member, visited = new Set()) {
+        if (member.color) return member.color;
+        if (visited.has(member.id)) return BRANCH_PALETTE[0];
+        visited.add(member.id);
+
+        const parents = parentLookup.get(member.id) || [];
+        if (parents.length > 0 && memberMap.has(parents[0])) {
+          member.color = resolveColor(memberMap.get(parents[0]), visited);
+        } else {
+          const f = member.f;
+          famColorCounters[f] = (famColorCounters[f] || 0);
+          member.color = BRANCH_PALETTE[famColorCounters[f] % BRANCH_PALETTE.length];
+          famColorCounters[f]++;
+        }
+        return member.color;
+      }
+
+      parsedMembers.forEach(m => resolveColor(m));
+      return { parsedMembers, parsedEdges };
+    }
+
+    // =========================================================================
+    // 3. 初始化與雲端讀取
+    // =========================================================================
+    async function init() {
+      const badge = document.getElementById("syncStatusBadge");
+      badge.textContent = "雲端同步中...";
+      badge.className = "text-xs bg-amber-500 text-slate-950 font-semibold px-2.5 py-0.5 rounded-full";
+
+      if (!SHEET_CSV_URL.startsWith("http")) {
+        badge.textContent = "⚠️ 尚未設定 Google Sheets CSV 網址";
+        badge.className = "text-xs bg-rose-500 text-white font-semibold px-2.5 py-0.5 rounded-full";
+        document.getElementById("bannerTitle").textContent = "請先設定 Google Sheets 網址";
+        document.getElementById("bannerDesc").textContent = "請開啟 index.html，找到第 344 行的 SHEET_CSV_URL，貼入您從 Google Sheets「發布到網路 (.csv)」產生的網址後重新整理網頁。";
+        return;
+      }
+
+      try {
+        // 加上時間戳避免瀏覽器快取舊資料
+        const fetchUrl = SHEET_CSV_URL + (SHEET_CSV_URL.includes("?") ? "&" : "?") + "_t=" + Date.now();
+        const res = await fetch(fetchUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const csvText = await res.text();
+        const { parsedMembers, parsedEdges } = parseCSV(csvText);
+
+        members = parsedMembers;
+        edges = parsedEdges;
+
+        badge.textContent = `✅ 已同步雲端資料 (${members.length}人)`;
+        badge.className = "text-xs bg-emerald-500 text-slate-950 font-semibold px-2.5 py-0.5 rounded-full";
+
+        renderFamilyTabs();
+        populateFilterOptions();
+        populateDatalist();
+        selectFamily(currentFamily);
+      } catch (err) {
+        badge.textContent = "❌ 讀取失敗";
+        badge.className = "text-xs bg-rose-600 text-white font-semibold px-2.5 py-0.5 rounded-full";
+        document.getElementById("bannerTitle").textContent = "Google Sheets 讀取失敗";
+        document.getElementById("bannerDesc").textContent = `錯誤訊息：${err.message}。請確認試算表已完成「檔案 -> 共用 -> 發布到網路」，且格式選擇「逗點分隔值 (.csv)」。`;
+      }
+    }
+
+    function renderFamilyTabs() {
+      const container = document.getElementById("familyTabs");
+      let html = "";
+      for (let f = 0; f <= 8; f++) {
+        const active = currentFamily === f;
+        const count = f === 0 ? members.length : members.filter(m => m.f === f).length;
+        html += `
+          <button onclick="selectFamily(${f})"
+            class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold whitespace-nowrap transition flex items-center gap-1.5 ${
+              active ? "bg-white text-teal-900 shadow-xs" : "text-teal-100 hover:bg-teal-800/70"
+            }">
+            <span>${FAMILY_INFO[f].short}</span>
+            <span class="text-[11px] px-1.5 py-0.2 rounded-full ${active ? "bg-teal-100 text-teal-800" : "bg-teal-900/80 text-teal-200"}">${count}</span>
+          </button>
+        `;
+      }
+      container.innerHTML = html;
+    }
+
+    function selectFamily(f) {
+      currentFamily = f;
+      renderFamilyTabs();
+      const info = FAMILY_INFO[f];
+      document.getElementById("bannerTitle").textContent = info.name;
+      document.getElementById("bannerDesc").textContent = info.desc;
+
+      if (f === 0 && viewMode === "tree") {
+        setViewMode("cards", false);
+      } else if (f !== 0 && viewMode !== "table") {
+        setViewMode("tree", false);
+      }
+      renderAll();
+    }
+
+    function setViewMode(mode, shouldRender = true) {
+      if (mode === "tree" && currentFamily === 0) {
+        selectFamily(1);
+        return;
+      }
+      viewMode = mode;
+      ["tree", "cards", "table"].forEach(m => {
+        const btn = document.getElementById("btnView" + m.charAt(0).toUpperCase() + m.slice(1));
+        btn.className = (m === mode)
+          ? "flex-1 py-1.5 text-xs font-semibold rounded-md transition bg-teal-700 text-white shadow-sm"
+          : "flex-1 py-1.5 text-xs font-semibold rounded-md transition text-slate-600 hover:text-slate-900";
+      });
+      if (shouldRender) renderAll();
+    }
+
+    function populateFilterOptions() {
+      const gradeSelect = document.getElementById("gradeFilter");
+      const currentGrade = gradeSelect.value;
+      const grades = [...new Set(members.map(m => m.grade))].sort((a, b) => {
+        const na = parseInt(a, 10), nb = parseInt(b, 10);
+        if (isNaN(na)) return 1;
+        if (isNaN(nb)) return -1;
+        return na - nb;
+      });
+      gradeSelect.innerHTML = `<option value="all">全部入學系級</option>` +
+        grades.map(g => `<option value="${g}">${isNaN(parseInt(g)) ? g : g + " 級"}</option>`).join("");
+      gradeSelect.value = grades.includes(currentGrade) ? currentGrade : "all";
+
+      const origSelect = document.getElementById("origFilter");
+      const currentOrig = origSelect.value;
+      const origs = [...new Set(members.map(m => m.orig).filter(Boolean))].sort();
+      origSelect.innerHTML = `<option value="all">全部舊家號 (原1–13)</option>` +
+        origs.map(o => `<option value="${o}">${o}</option>`).join("");
+      origSelect.value = origs.includes(currentOrig) ? currentOrig : "all";
+    }
+
+    function populateDatalist() {
+      const dl = document.getElementById("allMembersDatalist");
+      dl.innerHTML = members.map(m =>
+        `<option value="${m.id}">${m.name}（${m.grade}級｜現${m.f}家 ${m.orig}）</option>`
+      ).join("");
+    }
+
+    function getFilteredMembers() {
+      const kw = document.getElementById("searchInput").value.trim().toLowerCase();
+      const era = document.getElementById("eraFilter").value;
+      const grade = document.getElementById("gradeFilter").value;
+      const orig = document.getElementById("origFilter").value;
+
+      document.getElementById("clearSearchBtn").classList.toggle("hidden", kw === "");
+
+      return members.filter(m => {
+        if (currentFamily !== 0 && m.f !== currentFamily) return false;
+        if (kw && !m.name.toLowerCase().includes(kw) && !m.grade.includes(kw) && !(m.orig && m.orig.toLowerCase().includes(kw))) return false;
+        if (grade !== "all" && m.grade !== grade) return false;
+        if (orig !== "all" && m.orig !== orig) return false;
+        if (era !== "all") {
+          const gNum = parseInt(m.grade, 10);
+          if (era === "pre" && (isNaN(gNum) || gNum > 102)) return false;
+          if (era === "post" && (!isNaN(gNum) && gNum <= 102)) return false;
+        }
+        return true;
+      });
+    }
+
+    function applyFilters() { renderAll(); }
+    function clearSearch() { document.getElementById("searchInput").value = ""; applyFilters(); }
+
+    // =========================================================================
+    // 4. 渲染引擎（含 Barycenter 防交錯自動排序）
+    // =========================================================================
+    function renderAll() {
+      const filtered = getFilteredMembers();
+      document.getElementById("bannerCount").textContent = `顯示 ${filtered.length} 人`;
+
+      const nameCounts = {};
+      members.forEach(m => { nameCounts[m.name] = (nameCounts[m.name] || 0) + 1; });
+
+      if (viewMode === "tree" && currentFamily !== 0) {
+        renderTreeView(filtered, nameCounts);
+      } else if (viewMode === "table") {
+        renderTableView(filtered, nameCounts);
+      } else {
+        renderCardsView(filtered, nameCounts);
+      }
+    }
+
+    function sortGradeKeys(keys) {
+      return keys.sort((a, b) => {
+        if (a === "系級待核") return -1;
+        if (b === "系級待核") return 1;
+        const na = parseInt(a, 10), nb = parseInt(b, 10);
+        if (isNaN(na)) return 1;
+        if (isNaN(nb)) return -1;
+        return na - nb;
+      });
+    }
+
+    // --- 4A. 連線樹狀圖檢視（重心演算法減少線段交錯 + 支線分色） ---
+    function renderTreeView(filtered, nameCounts) {
+      const container = document.getElementById("viewContainer");
+      const familyMembers = members.filter(m => m.f === currentFamily);
+      const filteredIds = new Set(filtered.map(m => m.id));
+
+      const byGrade = {};
+      familyMembers.forEach(m => {
+        if (!byGrade[m.grade]) byGrade[m.grade] = [];
+        byGrade[m.grade].push(m);
+      });
+      const sortedGrades = sortGradeKeys(Object.keys(byGrade));
+
+      // 建立上一級位置索引，執行 Barycenter（重心排序）讓學弟妹對齊直屬學長姐正下方
+      const parentLookup = new Map();
+      edges.forEach(([pId, cId]) => {
+        if (!parentLookup.has(cId)) parentLookup.set(cId, []);
+        parentLookup.get(cId).push(pId);
+      });
+
+      const prevRank = new Map();
+      sortedGrades.forEach((g, idx) => {
+        const list = byGrade[g];
+        if (idx > 0) {
+          list.forEach((m, origIdx) => {
+            const pIds = parentLookup.get(m.id) || [];
+            const positions = pIds.map(pid => prevRank.get(pid)).filter(pos => pos !== undefined);
+            m._barycenter = positions.length > 0
+              ? positions.reduce((a, b) => a + b, 0) / positions.length
+              : 10000 + origIdx;
+          });
+          list.sort((a, b) => a._barycenter - b._barycenter);
+        }
+        list.forEach((m, posIdx) => prevRank.set(m.id, posIdx));
+      });
+
+      let rowsHtml = "";
+      let prevGradeNum = null;
+
+      sortedGrades.forEach(g => {
+        const gNum = parseInt(g, 10);
+        if (prevGradeNum !== null && !isNaN(gNum) && gNum - prevGradeNum > 1) {
+          rowsHtml += `
+            <div class="flex items-center gap-3 py-1.5 px-4 bg-slate-100/80 border-y border-dashed border-slate-300 text-xs text-slate-400">
+              <span class="font-mono font-semibold">${prevGradeNum + 1}–${gNum - 1} 級</span>
+              <span>資料待補</span>
+            </div>
+          `;
+        }
+        if (!isNaN(gNum)) prevGradeNum = gNum;
+
+        const rowMembers = byGrade[g];
+        const nodesHtml = rowMembers.map(m => {
+          const isMatch = filteredIds.has(m.id);
+          const isSelected = selectedMemberId === m.id;
+          const isInLineage = highlightedSet.has(m.id);
+          const hasHighlight = highlightedSet.size > 0;
+
+          let stateClass = "bg-white text-slate-800";
+          let borderStyle = `border-color: ${m.color}; border-width: 1.8px;`;
+
+          if (isSelected) {
+            stateClass = "node-selected font-bold text-teal-950";
+          } else if (isInLineage) {
+            stateClass = "node-highlighted font-semibold text-teal-900";
+          } else if (hasHighlight || !isMatch) {
+            stateClass = "bg-white border-slate-200 text-slate-400 node-dimmed";
+            borderStyle = "";
+          }
+
+          const dupTag = nameCounts[m.name] > 1 ? `<span class="text-[10px] bg-amber-100 text-amber-800 px-1 rounded ml-0.5">同名</span>` : "";
+          const origTag = m.orig ? `<span class="text-[10px] text-slate-400 ml-1">${m.orig}</span>` : "";
+
+          return `
+            <div id="node-${m.id}" onclick="handleNodeClick('${m.id}')" style="${borderStyle}"
+              class="node-card cursor-pointer px-2.5 py-1.5 rounded-lg border text-xs sm:text-sm shadow-2xs select-none flex items-center whitespace-nowrap ${stateClass}"
+              title="單擊追蹤直屬血脈；再次點擊開啟詳細資料">
+              <span>${m.name}</span>${origTag}${dupTag}
+            </div>
+          `;
+        }).join("");
+
+        rowsHtml += `
+          <div class="flex items-stretch border-b border-slate-200/80 min-h-[68px] hover:bg-slate-50/50 transition">
+            <div class="w-20 sm:w-24 shrink-0 bg-slate-100/90 border-r border-slate-200 flex items-center justify-center font-bold text-xs sm:text-sm text-teal-900 px-2">
+              ${isNaN(gNum) ? g : g + " 級"}
+            </div>
+            <div class="flex-1 flex flex-wrap items-center justify-around gap-x-3 gap-y-2 px-4 py-3.5">
+              ${nodesHtml}
+            </div>
+          </div>
+        `;
+      });
+
+      container.innerHTML = `
+        <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto relative" id="treeWrapper">
+          <div class="min-w-[820px] relative" id="treeCanvasArea">
+            <svg id="treeSvgOverlay" class="absolute inset-0 w-full h-full pointer-events-none z-10"></svg>
+            <div class="relative z-20">${rowsHtml}</div>
+          </div>
+        </div>
+        <div class="text-xs text-slate-500 mt-2 flex items-center justify-between px-1">
+          <span>💡 提示：系統已自動依直屬位置對齊並為各支線分色。<strong>單擊</strong>任一人可高亮追蹤整條血脈；<strong>再點一次</strong>可查看詳情。</span>
+          <span>共 ${edges.filter(e => e[0].startsWith(currentFamily + "_") || e[1].startsWith(currentFamily + "_")).length} 條直屬連線</span>
+        </div>
+      `;
+
+      requestAnimationFrame(drawTreeEdges);
+    }
+
+    function drawTreeEdges() {
+      const svg = document.getElementById("treeSvgOverlay");
+      const area = document.getElementById("treeCanvasArea");
+      if (!svg || !area) return;
+
+      const areaRect = area.getBoundingClientRect();
+      svg.setAttribute("width", area.scrollWidth);
+      svg.setAttribute("height", area.scrollHeight);
+
+      const memberMap = new Map(members.map(m => [m.id, m]));
+      let pathsHtml = "";
+      const hasHighlight = highlightedSet.size > 0;
+
+      edges.forEach(([pId, cId, status], idx) => {
+        const pEl = document.getElementById("node-" + pId);
+        const cEl = document.getElementById("node-" + cId);
+        if (!pEl || !cEl) return;
+
+        const pRect = pEl.getBoundingClientRect();
+        const cRect = cEl.getBoundingClientRect();
+
+        const x1 = pRect.left - areaRect.left + pRect.width / 2;
+        const y1 = pRect.bottom - areaRect.top;
+        const x2 = cRect.left - areaRect.left + cRect.width / 2;
+        const y2 = cRect.top - areaRect.top;
+
+        const edgeKey = `${pId}->${cId}`;
+        const isEdgeHighlighted = highlightedEdgeKeys.has(edgeKey);
+        const branchColor = memberMap.get(cId)?.color || "#0d9488";
+
+        let strokeColor = branchColor;
+        let strokeWidth = status === "confirmed" ? "2.2" : "1.6";
+        let opacity = status === "confirmed" ? "0.88" : "0.65";
+
+        if (hasHighlight) {
+          if (isEdgeHighlighted) {
+            strokeWidth = "3.6";
+            opacity = "1";
+          } else {
+            opacity = "0.1";
+          }
+        }
+
+        const dashAttr = status === "pending" ? `stroke-dasharray="4,4"` : "";
+        // 多車道高度微調，避免同層多條橫向曲線重疊成一團
+        const laneOffset = ((idx % 5) - 2) * 3.5;
+        const midY = (y1 + y2) / 2 + laneOffset;
+        const d = `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+
+        pathsHtml += `<path d="${d}" fill="none" stroke="${strokeColor}" stroke-width="${strokeWidth}" ${dashAttr} opacity="${opacity}" class="edge-line" />`;
+      });
+
+      svg.innerHTML = pathsHtml;
+    }
+
+    window.addEventListener("resize", () => {
+      if (viewMode === "tree") drawTreeEdges();
+    });
+
+    // --- 4B. 卡片時間軸檢視 ---
+    function renderCardsView(filtered, nameCounts) {
+      const container = document.getElementById("viewContainer");
+      if (filtered.length === 0) {
+        container.innerHTML = `<div class="bg-white border border-slate-200 rounded-xl p-12 text-center text-slate-500">找不到符合條件的成員，請嘗試調整搜尋關鍵字或篩選條件。</div>`;
+        return;
+      }
+
+      const byGrade = {};
+      filtered.forEach(m => {
+        if (!byGrade[m.grade]) byGrade[m.grade] = [];
+        byGrade[m.grade].push(m);
+      });
+      const sortedGrades = sortGradeKeys(Object.keys(byGrade));
+
+      let html = `<div class="space-y-4">`;
+      sortedGrades.forEach(g => {
+        const list = byGrade[g];
+        const cards = list.map(m => {
+          const parents = edges.filter(e => e[1] === m.id);
+          const children = edges.filter(e => e[0] === m.id);
+          const isDup = nameCounts[m.name] > 1;
+          return `
+            <div onclick="openMemberModal('${m.id}')" style="border-left: 4px solid ${m.color};"
+              class="node-card cursor-pointer bg-white border border-slate-200 hover:border-teal-500 rounded-xl p-3.5 shadow-2xs flex flex-col justify-between gap-2">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <div class="font-bold text-slate-900 text-base flex items-center gap-1.5">
+                    <span>${m.name}</span>
+                    ${isDup ? `<span class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded font-medium">同名</span>` : ""}
+                  </div>
+                  <div class="text-xs text-slate-500 mt-0.5">現第 ${m.f} 家 ${m.orig ? `・${m.orig}` : ""}</div>
+                </div>
+                <span class="text-[11px] font-semibold bg-teal-50 text-teal-800 border border-teal-200 px-2 py-0.5 rounded">
+                  ${isNaN(parseInt(m.grade)) ? m.grade : m.grade + "級"}
+                </span>
+              </div>
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <span>⬆️ 學長姐：${parents.length}</span>
+                <span>⬇️ 學弟妹：${children.length}</span>
+              </div>
+            </div>
+          `;
+        }).join("");
+
+        html += `
+          <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+            <div class="flex items-center justify-between mb-3 pb-2 border-b border-slate-100">
+              <h3 class="font-bold text-teal-900 text-base">${isNaN(parseInt(g)) ? g : g + " 學年度入學（" + g + " 級）"}</h3>
+              <span class="text-xs text-slate-500">${list.length} 人</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+              ${cards}
+            </div>
+          </div>
+        `;
+      });
+      html += `</div>`;
+      container.innerHTML = html;
+    }
+
+    // --- 4C. 資料總表檢視 ---
+    function renderTableView(filtered, nameCounts) {
+      const container = document.getElementById("viewContainer");
+      const rows = filtered.map(m => {
+        const parents = edges.filter(e => e[1] === m.id).map(e => findMember(e[0])?.name || e[0]);
+        const children = edges.filter(e => e[0] === m.id).map(e => findMember(e[1])?.name || e[1]);
+        return `
+          <tr onclick="openMemberModal('${m.id}')" class="hover:bg-teal-50/60 cursor-pointer border-b border-slate-100 transition">
+            <td class="py-2.5 px-4 font-semibold text-slate-700">${isNaN(parseInt(m.grade)) ? m.grade : m.grade + " 級"}</td>
+            <td class="py-2.5 px-4 font-bold text-slate-900">${m.name} ${nameCounts[m.name] > 1 ? '<span class="text-[10px] bg-amber-100 text-amber-800 px-1 rounded">同名</span>' : ''}</td>
+            <td class="py-2.5 px-4 text-teal-800 font-medium">現第 ${m.f} 家</td>
+            <td class="py-2.5 px-4 text-slate-500">${m.orig || "—"}</td>
+            <td class="py-2.5 px-4 text-slate-600 text-xs">${parents.length ? parents.join("、") : "—"}</td>
+            <td class="py-2.5 px-4 text-slate-600 text-xs">${children.length ? children.join("、") : "—"}</td>
+          </tr>
+        `;
+      }).join("");
+
+      container.innerHTML = `
+        <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="bg-slate-100 text-slate-700 text-xs uppercase border-b border-slate-200">
+                <th class="py-3 px-4">入學系級</th>
+                <th class="py-3 px-4">姓名</th>
+                <th class="py-3 px-4">現行家族</th>
+                <th class="py-3 px-4">舊家號/註記</th>
+                <th class="py-3 px-4">直屬學長姐</th>
+                <th class="py-3 px-4">直屬學弟妹</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 5. 血脈追蹤、詳情彈窗與幹部工具
+    // =========================================================================
+    function findMember(id) { return members.find(m => m.id === id); }
+
+    function handleNodeClick(id) {
+      if (selectedMemberId === id) {
+        openMemberModal(id);
+        return;
+      }
+      highlightLineage(id);
+    }
+
+    function highlightLineage(id) {
+      const target = findMember(id);
+      if (!target) return;
+
+      selectedMemberId = id;
+      highlightedSet.clear();
+      highlightedEdgeKeys.clear();
+
+      const upQueue = [id];
+      highlightedSet.add(id);
+      while (upQueue.length > 0) {
+        const curr = upQueue.shift();
+        edges.forEach(([pId, cId]) => {
+          if (cId === curr) {
+            highlightedEdgeKeys.add(`${pId}->${cId}`);
+            if (!highlightedSet.has(pId)) {
+              highlightedSet.add(pId);
+              upQueue.push(pId);
+            }
+          }
+        });
+      }
+
+      const downQueue = [id];
+      while (downQueue.length > 0) {
+        const curr = downQueue.shift();
+        edges.forEach(([pId, cId]) => {
+          if (pId === curr) {
+            highlightedEdgeKeys.add(`${pId}->${cId}`);
+            if (!highlightedSet.has(cId)) {
+              highlightedSet.add(cId);
+              downQueue.push(cId);
+            }
+          }
+        });
+      }
+
+      document.getElementById("lineageBar").classList.remove("hidden");
+      document.getElementById("lineageTargetName").textContent = `${target.name}（${target.grade}級）`;
+      document.getElementById("lineageStats").textContent = `共串連上下 ${highlightedSet.size} 位直屬血脈成員`;
+      renderAll();
+    }
+
+    function clearHighlight() {
+      selectedMemberId = null;
+      highlightedSet.clear();
+      highlightedEdgeKeys.clear();
+      document.getElementById("lineageBar").classList.add("hidden");
+      renderAll();
+    }
+
+    function highlightFromModal() {
+      const id = selectedMemberId;
+      closeMemberModal();
+      const m = findMember(id);
+      if (m && currentFamily !== m.f) selectFamily(m.f);
+      setViewMode("tree");
+      highlightLineage(id);
+    }
+
+    function openMemberModal(id) {
+      const m = findMember(id);
+      if (!m) return;
+      selectedMemberId = id;
+
+      document.getElementById("modalBadge").textContent = `現第 ${m.f} 家 ${m.orig ? "｜" + m.orig : ""}`;
+      document.getElementById("modalName").textContent = m.name;
+      document.getElementById("modalGrade").textContent = isNaN(parseInt(m.grade)) ? m.grade : m.grade + " 級";
+      document.getElementById("modalCurrentFam").textContent = `現第 ${m.f} 家`;
+      document.getElementById("modalMemberId").textContent = m.id;
+
+      const noteBox = document.getElementById("modalSpecialNote");
+      if (m.id === "3_113_郭凡郡" || m.id === "7_112_潘威霖") {
+        noteBox.textContent = "📌 跨家直屬線索：113 學年度第 10 家原表顯示，112 級潘威霖（現7家）與 113 級郭凡郡（現3家）之間有跨家直屬連線。";
+        noteBox.classList.remove("hidden");
+      } else if (m.name.includes("*")) {
+        noteBox.textContent = "⚠️ 姓名旁標有「*」表示個人資料或系級尚待複核。";
+        noteBox.classList.remove("hidden");
+      } else {
+        noteBox.classList.add("hidden");
+      }
+
+      const parentEdges = edges.filter(e => e[1] === id);
+      const childEdges = edges.filter(e => e[0] === id);
+
+      document.getElementById("parentCount").textContent = `${parentEdges.length} 位`;
+      document.getElementById("childCount").textContent = `${childEdges.length} 位`;
+
+      document.getElementById("modalParents").innerHTML = renderRelList(parentEdges, "parent");
+      document.getElementById("modalChildren").innerHTML = renderRelList(childEdges, "child");
+
+      document.getElementById("memberModal").classList.remove("hidden");
+    }
+
+    function renderRelList(relEdges, role) {
+      if (relEdges.length === 0) {
+        return `<div class="text-xs text-slate-400 bg-slate-50 px-3 py-2 rounded-lg border border-dashed border-slate-200">尚無直屬紀錄</div>`;
+      }
+      return relEdges.map(([pId, cId, status]) => {
+        const otherId = role === "parent" ? pId : cId;
+        const other = findMember(otherId);
+        const label = other ? `${other.name}（${other.grade}級｜現${other.f}家 ${other.orig}）` : otherId;
+        const isConfirmed = status === "confirmed";
+        return `
+          <div class="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 px-3 py-2 rounded-lg">
+            <button onclick="openMemberModal('${otherId}')" class="text-left font-semibold text-teal-800 hover:underline text-xs sm:text-sm">
+              ${label}
+            </button>
+            <span class="text-[11px] px-2 py-0.5 rounded border font-medium shrink-0 ${
+              isConfirmed ? "bg-teal-50 text-teal-700 border-teal-300" : "bg-slate-200 text-slate-700 border-slate-300"
+            }">
+              ${isConfirmed ? "━━ 已核對" : "┈┈ 待確認"}
+            </span>
+          </div>
+        `;
+      }).join("");
+    }
+
+    function closeMemberModal() { document.getElementById("memberModal").classList.add("hidden"); }
+
+    function openAdminModal() {
+      generateSheetRow();
+      document.getElementById("adminModal").classList.remove("hidden");
+    }
+    function closeAdminModal() { document.getElementById("adminModal").classList.add("hidden"); }
+
+    function generateSheetRow() {
+      const name = document.getElementById("genName").value.trim() || "姓名";
+      const grade = document.getElementById("genGrade").value.trim() || "116";
+      const f = document.getElementById("genFamily").value;
+      const orig = document.getElementById("genOrig").value.trim();
+      const parentVal = document.getElementById("genParent").value.trim();
+
+      const id = `${f}_${grade}_${name}`;
+      document.getElementById("genOutput").value = `${id},${grade},${name},${f},${orig},${parentVal},`;
+    }
+
+    function copyText(text) {
+      navigator.clipboard.writeText(text).then(() => alert(`已複製：${text}`));
+    }
+
+    function exportCSV() {
+      const filtered = getFilteredMembers();
+      let csv = "\uFEFF入學系級,姓名,現行家族,舊家號或註記,直屬學長姐,直屬學弟妹\n";
+      filtered.forEach(m => {
+        const parents = edges.filter(e => e[1] === m.id).map(e => {
+          const p = findMember(e[0]);
+          return p ? `${p.name}(${p.grade}級${e[2] === 'pending' ? '/待確認' : ''})` : e[0];
+        }).join("；");
+        const children = edges.filter(e => e[0] === m.id).map(e => {
+          const c = findMember(e[1]);
+          return c ? `${c.name}(${c.grade}級${e[2] === 'pending' ? '/待確認' : ''})` : e[1];
+        }).join("；");
+        csv += `"${m.grade}","${m.name}","現第${m.f}家","${m.orig || ''}","${parents}","${children}"\n`;
+      });
+
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `東華應數直屬家譜_${FAMILY_INFO[currentFamily].short}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    init();
+  </script>
+</body>
+</html>
